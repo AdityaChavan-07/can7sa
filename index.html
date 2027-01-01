@@ -1,0 +1,367 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CAN-7SAT Flight Visualizer</title>
+<meta name="claude:search" content="A 3D CanSat visualizer for CAN-7SAT. Inspect a blueprint model with assembled, exploded and cutaway views and a workflow animation, then play a launch and parachute landing simulation.">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;overflow:hidden;background:#000;color:#eaf6ff;font:13px 'JetBrains Mono',monospace}
+.g{position:fixed;background:rgba(8,18,30,.5);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);border:1px solid rgba(140,210,255,.45);border-radius:12px;box-shadow:0 0 18px rgba(80,180,255,.2)}
+#hud{top:12px;left:12px;padding:14px;width:250px}
+#badge{display:inline-block;padding:3px 10px;border-radius:20px;color:#07121d;font-weight:700;margin:4px 0 8px}
+.r{display:flex;justify-content:space-between;margin:5px 0}.r span{opacity:.7}b{font-size:16px}small{opacity:.6;margin-left:3px}
+#note{font-size:11px;line-height:1.5;opacity:.85;margin-top:8px}
+#bar{bottom:12px;left:50%;transform:translateX(-50%);padding:8px;display:flex;gap:6px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:92vw}
+button,select{font:inherit;color:inherit;background:#0b1c2e;border:1px solid #6aa9d8;border-radius:7px;padding:6px 10px;cursor:pointer}
+button.on{background:#7fd4ff;color:#07121d}
+#hint{width:100%;text-align:center;font-size:10px;opacity:.65}
+@media(max-width:600px){#hud{width:190px;font-size:11px}#note{display:none}}
+#bpc{position:fixed;inset:0;opacity:0;visibility:hidden;touch-action:none;background-color:#071526;background-image:linear-gradient(#5fd4ff38 1px,transparent 1px),linear-gradient(90deg,#5fd4ff38 1px,transparent 1px),linear-gradient(#5fd4ff14 1px,transparent 1px),linear-gradient(90deg,#5fd4ff14 1px,transparent 1px);background-size:100px 100px,100px 100px,20px 20px,20px 20px}
+#bps{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:0;font:11px 'JetBrains Mono',monospace;fill:#dff6ff}
+#hud{z-index:3}.bp{z-index:3;display:none;padding:9px;background:rgba(7,21,38,.85)}
+#modes{top:12px;right:12px}#title{right:12px;bottom:12px;font-size:11px;line-height:1.8}
+@media(max-width:600px){#modes{top:auto;bottom:100px}#title{font-size:9px}}
+#pinfo{left:12px;bottom:12px;max-width:270px;line-height:1.5;font-size:12px}
+@media(max-width:600px){#pinfo{bottom:180px;font-size:10px;max-width:80vw}}
+#sheet{background:none;padding:0;position:fixed;inset:5px;border:1px solid #9ff0ff99;outline:1px solid #9ff0ff44;outline-offset:3px;pointer-events:none;display:none;z-index:1}
+#sheet span{position:absolute;left:3px;color:#9ff0ff;font-size:10px}#sheet span:nth-child(1){top:32%}#sheet span:nth-child(2){top:48%}#sheet span:nth-child(3){top:64%}#sheet span:nth-child(4){top:80%}
+#bom{display:none;z-index:4;right:12px;top:110px;max-height:55vh;overflow:auto;padding:10px;font-size:11px;background:rgba(7,21,38,.94)}#bom td{padding:1px 6px;border-bottom:1px solid #9ff0ff33}
+</style>
+</head>
+<body>
+<div id="bpc"></div><svg id="bps"></svg>
+<div id="modes" class="g bp"><button data-m="0" class="on">Assembled</button> <button data-m="1">Exploded View</button> <button data-m="2">Cutaway</button><br><label>Explode <input id="exr" type="range" min="0" max="1" step=".01" value="0"></label><br><button id="rx" class="on">Realistic parts</button> <button id="wfb">Show Workflow</button> <button id="bomb">Parts List</button></div>
+<div id="pinfo" class="g bp" aria-live="polite">Tap a label for details.</div>
+<div id="sheet" class="bp"><span>A</span><span>B</span><span>C</span><span>D</span></div>
+<div id="bom" class="g"><b>PARTS AND MASS (g) · PDR Rev A</b><table><tr><td>Container skin, rings, rods</td><td align="right">70</td></tr><tr><td>Drogue, lines, swivel</td><td align="right">18</td></tr><tr><td>Bulkhead and retention</td><td align="right">22</td></tr><tr><td>Container foam, fasteners</td><td align="right">10</td></tr><tr><td>18650 cells (2)</td><td align="right">96</td></tr><tr><td>Cell holder, protection</td><td align="right">14</td></tr><tr><td>Power PCB</td><td align="right">18</td></tr><tr><td>MCU and avionics PCB</td><td align="right">30</td></tr><tr><td>Sensor breakouts</td><td align="right">8</td></tr><tr><td>GNSS and antenna</td><td align="right">16</td></tr><tr><td>LoRa and antenna</td><td align="right">16</td></tr><tr><td>Camera</td><td align="right">22</td></tr><tr><td>Servo</td><td align="right">14</td></tr><tr><td>Switch, RBF, buzzer, LED</td><td align="right">8</td></tr><tr><td>Wiring, connectors</td><td align="right">16</td></tr><tr><td>Payload structure</td><td align="right">42</td></tr><tr><td>Main chute, lines, swivel</td><td align="right">24</td></tr><tr><td>Payload foam, fasteners</td><td align="right">8</td></tr><tr><td>Margin / ballast</td><td align="right">48</td></tr><tr><td>TOTAL</td><td align="right">500</td></tr></table></div>
+<div id="title" class="g bp">PROJECT: CAN-7SAT<br>VIEW: PDR ASSEMBLY BLUEPRINT<br>SCALE: 1:1 (model, mm)<br>STATUS: PRELIMINARY<br>MASS: 500 g ± 10 g<br>452 g est. + 48 g margin/ballast</div>
+<div id="hud" class="g">CAN-7SAT · MISSION CONTROL<br><div id="badge"></div>
+<div class="r"><span>Mission time</span><div><b id="t"></b></div></div>
+<div class="r"><span>Payload alt</span><div><b id="a"></b><small>m</small></div></div>
+<div class="r"><span>Vert. speed</span><div><b id="v"></b><small>m/s</small></div></div>
+<div class="r"><span>Container alt</span><div><b id="c"></b><small>m</small></div></div>
+<div id="note"></div><button id="bpb" style="margin-top:10px;width:100%;font-weight:700;border-width:2px">Show Blueprint</button></div>
+<div id="bar" class="g"><button id="re">↻ Replay</button><button id="pa">Pause</button>
+<select id="sp" aria-label="Speed"><option value="1">1×</option><option value="4" selected>4×</option><option value="10">10×</option></select>
+<button data-cam="chase" class="on">Chase Cam</button><button data-cam="pad">Pad Cam</button><button data-cam="top">Top-Down</button>
+<input id="tl" type="range" min="0" max="110" step="0.1" value="0" aria-label="Flight timeline" style="width:100%;accent-color:#7fd4ff"><div id="hint">Drag to orbit · scroll to zoom · right-drag to pan</div></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/objects/Sky.js"></script>
+<script>
+const BP={on:false,fade:0};
+const T3=THREE,V=(x,y,z)=>new T3.Vector3(x,y,z),PI=Math.PI,$=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x));
+let seed=7;const rnd=()=>(seed=(seed*16807)%2147483647)/2147483647;
+const ren=new T3.WebGLRenderer({antialias:true});
+ren.setPixelRatio(Math.min(devicePixelRatio,1.75));ren.setSize(innerWidth,innerHeight);
+ren.outputEncoding=T3.sRGBEncoding;ren.toneMapping=T3.ACESFilmicToneMapping;ren.toneMappingExposure=.55;
+ren.shadowMap.enabled=true;ren.shadowMap.type=T3.PCFSoftShadowMap;document.body.prepend(ren.domElement);
+const scene=new T3.Scene();scene.fog=new T3.FogExp2(0xb7cde0,.0007);
+const cam=new T3.PerspectiveCamera(45,innerWidth/innerHeight,.5,20000);cam.position.set(45,20,60);
+const ctl=new T3.OrbitControls(cam,ren.domElement);ctl.enableDamping=true;ctl.minDistance=15;ctl.maxDistance=600;ctl.maxPolarAngle=PI*.95;
+
+/* sky, sun, reflections */
+const sunDir=V(0,0,0).setFromSphericalCoords(1,PI*.34,PI*.22);
+function makeSky(s){const k=new T3.Sky();k.scale.setScalar(s);const u=k.material.uniforms;u.turbidity.value=4;u.rayleigh.value=1.6;u.mieCoefficient.value=.004;u.mieDirectionalG.value=.85;u.sunPosition.value.copy(sunDir);return k}
+scene.add(makeSky(10000));
+const envS=new T3.Scene();envS.add(makeSky(50));scene.environment=new T3.PMREMGenerator(ren).fromScene(envS).texture;
+scene.add(new T3.HemisphereLight(0x9cc8ff,0x7a5a3a,.7));
+const sun=new T3.DirectionalLight(0xfff0d8,2);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-90,right:90,top:90,bottom:-90,far:1500});sun.shadow.bias=-.0005;sun.shadow.radius=3;
+scene.add(sun,sun.target);
+
+/* textures */
+function tex(s,paint,rep,linear){const c=document.createElement('canvas');c.width=c.height=s;paint(c.getContext('2d'),s);const t=new T3.CanvasTexture(c);if(!linear)t.encoding=T3.sRGBEncoding;t.wrapS=t.wrapT=T3.RepeatWrapping;if(rep)t.repeat.set(rep,rep);t.anisotropy=8;return t}
+const box=(g,col,x,y,w,h)=>{g.fillStyle=col;g.fillRect(x,y,w,h)};
+const speck=(g,s,n,cols,m)=>{for(let i=0;i<n;i++)box(g,cols[i%cols.length],rnd()*s,rnd()*s,1+rnd()*m,1+rnd()*m)};
+const soft=tex(64,g=>{const r=g.createRadialGradient(32,32,0,32,32,32);r.addColorStop(0,'rgba(255,255,255,.9)');r.addColorStop(1,'rgba(255,255,255,0)');box(g,r,0,0,64,64)});
+const std=o=>new T3.MeshStandardMaterial(o);
+function add(par,geo,mat,x=0,y=0,z=0){const m=new T3.Mesh(geo,mat);m.position.set(x,y,z);m.castShadow=m.receiveShadow=true;par.add(m);return m}
+const cyl=(a,b,h,n=48,open=false)=>new T3.CylinderGeometry(a,b,h,n,1,open);
+
+/* terrain */
+const hash=(x,y)=>{const n=Math.sin(x*127.1+y*311.7)*43758.5453;return n-Math.floor(n)};
+function noise(x,y){const i=Math.floor(x),j=Math.floor(y);let u=x-i,v=y-j;u*=u*(3-2*u);v*=v*(3-2*v);const a=hash(i,j),b=hash(i+1,j),c=hash(i,j+1),d=hash(i+1,j+1);return a+(b-a)*u+(c-a)*v+(a-b-c+d)*u*v}
+const fbm=(x,y)=>noise(x,y)*.6+noise(x*2.3,y*2.3)*.3+noise(x*5,y*5)*.1;
+const height=(x,z)=>(fbm(x/150,z/150)-.35)*55*clamp((Math.hypot(x,z)-90)/200,0,1);
+const tg=new T3.PlaneGeometry(3000,3000,220,220);tg.rotateX(-PI/2);
+const p=tg.attributes.position,cols=[],C=h=>new T3.Color(h).convertSRGBToLinear(),grass=C(0x5c7f35),dry=C(0x9a7b4f),grav=C(0x8d8a82);
+for(let i=0;i<p.count;i++){const x=p.getX(i),z=p.getZ(i);p.setY(i,height(x,z));const c=grass.clone().lerp(dry,clamp((fbm(x/60+9,z/60)-.48)*4,0,1)).lerp(grav,clamp((fbm(x/25,z/25+5)-.62)*6,0,1));cols.push(c.r,c.g,c.b)}
+tg.setAttribute('color',new T3.Float32BufferAttribute(cols,3));tg.computeVertexNormals();
+const detail=tex(256,(g,s)=>{box(g,'#ddd',0,0,s,s);speck(g,s,5000,['#fff','#aaa','#c8c8c8','#eee'],3)},220);
+add(scene,tg,std({vertexColors:true,map:detail,bumpMap:detail,bumpScale:.4,roughness:1,envMapIntensity:.3})).castShadow=false;
+
+/* launch pad */
+const padT=tex(1024,(g,s)=>{box(g,'#8b8984',0,0,s,s);speck(g,s,9000,['#77756f','#9d9b95','#6c6a66'],4);
+g.translate(512,512);const ring=(r,c,w)=>{g.strokeStyle=c;g.lineWidth=w;g.beginPath();g.arc(0,0,r,0,7);g.stroke()};
+ring(480,'#e0b021',22);ring(330,'#eee',12);ring(190,'#c4372b',26);ring(60,'#eee',12);
+for(let i=0;i<24;i++){g.save();g.rotate(i*PI/12);box(g,'#eee',370,-3,i%6?50:90,6);g.restore()}
+box(g,'#eee',-190,-3,380,6);box(g,'#eee',-3,-190,6,380);
+for(let i=0;i<140;i++){g.globalAlpha=.12;g.drawImage(soft.image,rnd()*900-480,rnd()*900-480,60,60);g.fillStyle='#3a2c1c';g.beginPath();g.arc(rnd()*800-400,rnd()*800-400,rnd()*22,0,7);g.fill()}g.globalAlpha=1});
+add(scene,new T3.CircleGeometry(48,96),std({map:padT,roughness:.92}),0,.2).rotation.x=-PI/2;
+
+/* instanced trees, grass, rocks */
+const dum=new T3.Object3D(),col=new T3.Color();
+function field(geo,mat,list,dy,shadow){const m=new T3.InstancedMesh(geo,mat,list.length);list.forEach((o,i)=>{dum.position.set(o.x,o.y+dy*o.s,o.z);dum.rotation.set(0,o.r,0);dum.scale.setScalar(o.s);dum.updateMatrix();m.setMatrixAt(i,dum.matrix);m.setColorAt(i,col.setScalar(o.k))});m.castShadow=shadow;m.receiveShadow=true;scene.add(m)}
+const scatter=(n,a,b,s0,s1)=>Array.from({length:n},()=>{const r=a+Math.pow(rnd(),1.4)*(b-a),q=rnd()*7,x=r*Math.cos(q),z=r*Math.sin(q);return{x,z,y:height(x,z),r:rnd()*7,s:s0+rnd()*(s1-s0),k:.7+rnd()*.6}});
+const trees=scatter(900,100,800,.7,1.7);
+field(cyl(.8,1.3,8,7),std({color:0x5b3f28,roughness:1}),trees,4,true);
+[[7,11,10],[5.8,10,15],[4.5,9,19.5],[3,8,24]].forEach(l=>field(new T3.ConeGeometry(l[0],l[1],9),std({color:0x2c5231,roughness:.95,flatShading:true}),trees,l[2],true));
+const blade=new T3.ConeGeometry(.35,1.6,3);
+field(blade,std({color:0x6f9440,roughness:1}),scatter(6000,49,220,.6,1.5),.7,false);
+field(new T3.DodecahedronGeometry(1),std({color:0x8c877d,roughness:1,flatShading:true}),scatter(260,50,240,.3,1.6),.2,true);
+
+/* clouds */
+const cm=new T3.SpriteMaterial({map:soft,transparent:true,opacity:.5,depthWrite:false});
+for(let i=0;i<45;i++){const q=rnd()*7,r=300+rnd()*1100,y=220+rnd()*900;for(let j=0;j<9;j++){const s=new T3.Sprite(cm);s.position.set(r*Math.cos(q)+rnd()*150,y+rnd()*25,r*Math.sin(q)+rnd()*90);const w=60+rnd()*90;s.scale.set(w,w*.55,1);scene.add(s)}}
+
+/* shared model materials */
+const metal=std({color:0xc9ced3,metalness:1,roughness:.3});
+const carbon=std({map:tex(128,g=>{for(let y=0;y<8;y++)for(let x=0;x<8;x++)box(g,(x+y)%2?'#3c4046':'#1c1e22',x*16,y*16,16,16)},3),roughness:.55,metalness:.3});
+const green=std({color:0x13a35a,metalness:.85,roughness:.3}),black=std({color:0x0a0c10,roughness:.15,metalness:.6});
+const brushed=tex(256,g=>{box(g,'#999',0,0,256,256);for(let y=0;y<256;y++)box(g,`rgba(${rnd()<.5?'0,0,0':'255,255,255'},.2)`,0,y,256,1)},1,true);
+const ring=(par,r,y,mat,t=.07)=>{add(par,new T3.TorusGeometry(r,t,6,64),mat,0,y).rotation.x=PI/2};
+const screw=new T3.SphereGeometry(.16,8,6);
+const screws=(par,r,y,n)=>{for(let i=0;i<n;i++)add(par,screw,metal,r*Math.cos(i*2*PI/n),y,r*Math.sin(i*2*PI/n))};
+
+/* container: origin at base, lid hinges open at bottom */
+const can=new T3.Group();scene.add(can);
+add(can,cyl(5,5,11,64,true),std({color:0xff6a00,metalness:.75,roughness:.45,roughnessMap:brushed,side:T3.DoubleSide}),0,6);
+add(can,cyl(5.15,5.15,.9),carbon,0,11.8);add(can,cyl(4.5,5.15,.6),carbon,0,12.55);
+const lid=new T3.Group();lid.position.set(-5,.6,0);can.add(lid);add(lid,cyl(5.15,4.6,.8),carbon,5,-.2);
+[1,11].forEach(y=>{ring(can,5.05,y,metal,.12);screws(can,5.15,y+.4,16)});ring(can,5.02,6,black);
+for(let i=0;i<4;i++){const a=i*PI/2+.4;add(can,new T3.BoxGeometry(.1,10,.1),black,5.02*Math.cos(a),6,5.02*Math.sin(a))}
+add(can,cyl(.35,.35,.8,10),metal,3.4,13);add(can,cyl(.1,.14,5,8),black,3.4,15.8);
+
+/* payload */
+const pay=new T3.Group();scene.add(pay);
+const skin=tex(512,g=>{box(g,'#eef0f2',0,0,512,512);for(let i=0;i<6;i++){box(g,'#333',40,150+i*22,90,8);box(g,'#333',300,150+i*22,90,8)}g.fillStyle='#14202b';g.font='bold 40px monospace';g.fillText('CAN-7SAT',150,370);speck(g,512,60,['#bbb'],2)});
+add(pay,cyl(4,4,9),std({map:skin,metalness:.35,roughness:.4}),0,5);
+[.8,9.2].forEach(y=>{add(pay,cyl(4.15,4.15,.8),green,0,y);screws(pay,4.2,y,8)});
+add(pay,cyl(3.6,4,.5),metal,0,9.85);
+add(pay,new T3.BoxGeometry(2.8,.5,2.8),std({color:0xd9c58f,roughness:.6}),0,10.35);add(pay,new T3.BoxGeometry(1.5,.15,1.5),metal,0,10.66);
+add(pay,new T3.TorusGeometry(1,.3,10,32),metal,0,3,4.02);add(pay,new T3.SphereGeometry(.8,24,16),black,0,3,3.85);
+const ledM=std({color:0x300000,emissive:0xff2200,emissiveIntensity:0});add(pay,new T3.SphereGeometry(.45,12,8),ledM,2.3,10.4);
+const ledL=new T3.PointLight(0xff3300,0,30);ledL.position.set(2.3,11,0);pay.add(ledL);
+
+/* parachutes */
+function chute(par,r,a,b,top){const g=new T3.Group();g.position.y=top;par.add(g);
+const t=tex(256,x=>{for(let i=0;i<8;i++)box(x,i%2?a:b,i*32,0,32,256)});
+add(g,new T3.SphereGeometry(r,32,12,0,PI*2,0,PI*.42),std({map:t,side:T3.DoubleSide,roughness:.8}),0,r*1.3);
+const pts=[],rim=r*Math.sin(PI*.42),ry=r*1.3+r*Math.cos(PI*.42);
+for(let i=0;i<12;i++){const q=i*PI/6;pts.push(V(0,0,0),V(rim*Math.cos(q),ry,rim*Math.sin(q)))}
+g.add(new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),new T3.LineBasicMaterial({color:0xeeeeee})));return g}
+const drogue=chute(can,8,'#d8262f','#f4f4f4',12.8),main=chute(pay,14,'#ff7a1a','#f4f4f4',10.5);
+
+/* rocket */
+const rk=new T3.Group();scene.add(rk);
+const white=std({color:0xf1f1ec,metalness:.4,roughness:.35}),red=std({color:0xc4202a,metalness:.5,roughness:.35});
+add(rk,cyl(6,6,42),white,0,23);add(rk,new T3.ConeGeometry(6,15,48),red,0,51.5);[8,36].forEach(y=>add(rk,cyl(6.1,6.1,3),red,0,y));
+for(let i=0;i<4;i++){const a=i*PI/2,f=add(rk,new T3.BoxGeometry(8,13,.6),carbon,8.5*Math.cos(a),8,-8.5*Math.sin(a));f.rotation.y=a}
+const flame=new T3.Sprite(new T3.SpriteMaterial({map:soft,color:0xffa030,blending:T3.AdditiveBlending,depthWrite:false}));flame.scale.set(14,30,1);flame.position.y=-10;rk.add(flame);
+
+/* flight model (idealised PDR timeline; lateral drift is visual only) */
+const alt=t=>t<15?1000*(1-(1-t/15)**2):Math.max(0,t<50?1000-20*(t-15):300-5*(t-50));
+const calt=t=>t<50?alt(t):Math.max(0,300-11*(t-50));
+const drift=t=>25*Math.sin(PI*clamp((t-15)/95,0,1));
+const cx=t=>drift(Math.min(t,77.3))-clamp((t-50)*1.6,0,45);
+const uNow={value:0};
+[[0,15,0xff8a00],[15,17,0xffee33],[17,50,0x22d3ff],[50,110,0x3dff7a]].forEach(([a,b,c])=>{
+const pts=[];for(let i=0;i<=60;i++){const t=a+(b-a)*i/60;pts.push(V(drift(t),alt(t)+5,0))}
+scene.add(new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3(pts),120,.45,8),new T3.ShaderMaterial({transparent:true,depthWrite:false,
+uniforms:{now:uNow,c:{value:new T3.Color(c)},a:{value:a},b:{value:b}},
+vertexShader:'varying float u;void main(){u=uv.x;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+fragmentShader:'uniform float now,a,b;uniform vec3 c;varying float u;void main(){float t=mix(a,b,u);if(t>now)discard;gl_FragColor=vec4(c,.2+.75*exp((t-now)/20.));}'})))});
+
+/* touchdown dust */
+function dust(){const n=120,pos=new Float32Array(n*3),vel=Array.from({length:n},()=>{const q=rnd()*7,s=3+rnd()*9;return V(s*Math.cos(q),1+rnd()*4,s*Math.sin(q))});
+const geo=new T3.BufferGeometry();geo.setAttribute('position',new T3.BufferAttribute(pos,3));
+const m=new T3.PointsMaterial({map:soft,color:0xb09a78,size:5,transparent:true,depthWrite:false,opacity:0});
+const pts=new T3.Points(geo,m);pts.frustumCulled=false;scene.add(pts);let age=9;
+return{reset(){age=9;m.opacity=0},fire(x){age=0;pts.position.set(x,.5,0)},step(dt){if(age>3){m.opacity=0;return}age+=dt;const k=1-Math.exp(-2*age);vel.forEach((v,i)=>pos.set([v.x*k,v.y*k,v.z*k],i*3));geo.attributes.position.needsUpdate=true;m.opacity=.7*(1-age/3)}}}
+const d1=dust(),d2=dust();
+
+/* states, camera, loop */
+const ST=[[0,'ASCENT','#ffa533','The rocket climbs with the CanSat inside. The flight computer detects launch from acceleration and starts logging.'],[15,'APOGEE','#ffee55','About 1,000 m: the rocket ejects the CanSat, the drogue opens and the peak altitude is recorded.'],[17,'DESCENT','#44d9ff','Container and payload fall together at about 20 m/s to limit wind drift, sending one packet each second.'],[50,'RELEASE','#66ff99','300 m: the latch releases, the lid opens and the payload deploys its main chute. Separation clearance is still an open design risk.'],[110,'LANDED','#7dff6b','Payload down. Beacon blinking for recovery.']];
+let T=0,paused=false,mode='chase',clock=new T3.Clock(),idx=-1;
+const focus=()=>T<15?V(0,alt(T)+25,0):T>=110?V(-10,6,0):V(drift(T),alt(T)+8,0);
+function preset(m){mode=m;document.querySelectorAll('[data-cam]').forEach(b=>b.classList.toggle('on',b.dataset.cam===m));
+const f=focus();ctl.enabled=m!=='pad';ctl.target.copy(f);cam.fov=45;cam.updateProjectionMatrix();
+if(m==='chase')cam.position.copy(f).add(T<15?V(70,20,110):V(45,14,62));
+if(m==='top')cam.position.copy(f).add(V(.1,120,.1));}
+document.querySelectorAll('[data-cam]').forEach(b=>b.onclick=()=>preset(b.dataset.cam));
+$('pa').onclick=()=>{paused=!paused;$('pa').textContent=paused?'Resume':'Pause'};
+$('tl').oninput=()=>{T=+$('tl').value;paused=true;$('pa').textContent='Resume';d1.reset();d2.reset()};
+$('re').onclick=()=>{T=0;idx=-1;paused=false;$('pa').textContent='Pause';d1.reset();d2.reset();preset(mode)};
+function frame(){requestAnimationFrame(frame);
+const dt=Math.min(clock.getDelta(),.1),before=T,now=clock.elapsedTime;
+if(!paused&&!BP.on)T=Math.min(110,T+dt*+$('sp').value);
+const up=T<15,rel=T>=50,h=alt(T),hc=calt(T),x=drift(T),sway=Math.sin(now*1.6)*.07;
+rk.visible=T<19;rk.position.set(up?0:(T-15)*14,up?h:1000-(T-15)*(T-15)*4,0);rk.rotation.z=up?0:-(T-15)*.4;flame.visible=T<3;
+can.visible=pay.visible=!up;
+pay.position.set(x,h+.3,0);can.position.set(rel?cx(T):x,(rel?hc:h-.4)+.3,0);
+lid.rotation.z=rel?-clamp((T-50)*1.5,0,2):0;
+drogue.visible=!up&&hc>0;main.visible=rel&&h>0;
+drogue.rotation.z=sway;main.rotation.z=-sway*.7;if(main.visible)main.scale.setScalar(clamp((T-50)/2,.15,1));
+if(before<110&&T>=110)d1.fire(x);if(before<77.3&&T>=77.3)d2.fire(cx(T));d1.step(dt);d2.step(dt);
+const blink=T>=110&&now%1<.2;ledM.emissiveIntensity=blink?8:0;ledL.intensity=blink?3:0;
+uNow.value=T;$('tl').value=T;
+let i=0;while(i+1<ST.length&&T>=ST[i+1][0])i++;
+if(i!==idx){idx=i;const s=ST[i];$('badge').textContent=s[1];$('badge').style.background=s[2];$('note').textContent=s[3]}
+const speed=up?133*(1-T/15):T>=110?0:rel?-5:-20;
+$('t').textContent='T+ '+T.toFixed(1)+' s';$('a').textContent=h.toFixed(0);$('c').textContent=hc.toFixed(0);$('v').textContent=(speed>0?'+':'')+speed.toFixed(0);
+const f=focus();
+if(mode==='pad'){cam.position.set(60,9,80);cam.lookAt(f);cam.fov=clamp(2*Math.atan(45/cam.position.distanceTo(f))*180/PI,6,50);cam.updateProjectionMatrix()}
+else{cam.position.add(f.clone().sub(ctl.target));ctl.target.copy(f);ctl.update()}
+sun.target.position.copy(f);sun.position.copy(f).addScaledVector(sunDir,500);
+if(BP.fade<1)ren.render(scene,cam)}
+addEventListener('resize',()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();ren.setSize(innerWidth,innerHeight)});
+preset('chase');frame();
+</script>
+<script>
+(()=>{
+const host=$('bpc'),svg=$('bps');
+const r=new T3.WebGLRenderer({antialias:true,alpha:true});r.setPixelRatio(Math.min(devicePixelRatio,1.75));r.localClippingEnabled=true;host.appendChild(r.domElement);
+const sc=new T3.Scene(),c=new T3.PerspectiveCamera(35,1,1,8000),o=new T3.OrbitControls(c,r.domElement);o.enableDamping=true;
+const size=()=>{r.setSize(innerWidth,innerHeight);c.aspect=innerWidth/innerHeight;c.updateProjectionMatrix()};size();addEventListener('resize',size);
+const clip=new T3.Plane(V(0,0,-1),1e4),B=(w,h,d)=>new T3.BoxGeometry(w,h,d),Y=(a,h)=>new T3.CylinderGeometry(a,a,h,48);
+const groups=[];
+function grp(off){const g=new T3.Group();g.userData.off=off;sc.add(g);groups.push(g);return g}
+function part(g,geo,color,x,y,z,op=.34,shell){
+const m=new T3.Mesh(geo,new T3.MeshBasicMaterial({color,transparent:true,opacity:op,depthWrite:false,side:T3.DoubleSide,clippingPlanes:shell?[clip]:[]}));m.position.set(x,y,z);
+m.add(new T3.LineSegments(new T3.EdgesGeometry(geo,25),new T3.LineBasicMaterial({color:0x9ff0ff,clippingPlanes:shell?[clip]:[]})));g.add(m);return m}
+function line(g,pts,color,planes=[]){const l=new T3.LineSegments(new T3.BufferGeometry().setFromPoints(pts),new T3.LineBasicMaterial({color,clippingPlanes:planes}));g.add(l);return l}
+function hull(g,rad,y0,y1){part(g,new T3.CylinderGeometry(rad,rad,y1-y0,48,1,true),0x4fb8ff,0,(y0+y1)/2,0,.1,true);
+const p=[];for(let i=0;i<12;i++){const a=i*PI/6;p.push(V(rad*Math.cos(a),y0,rad*Math.sin(a)),V(rad*Math.cos(a),y1,rad*Math.sin(a)))}line(g,p,0x3f86b5,[clip])}
+/* container: shell slides sideways, lid down, top cap up */
+const shell=grp(0),lid=grp(-95),cap=grp(230);hull(shell,62,-5,300);part(lid,Y(62,4),0xff8c1a,0,-7,0,.3,true);part(cap,Y(62,6),0xff8c1a,0,303,0,.3,true);
+const dro=grp(195);part(dro,Y(34,20),0xffc14d,0,283,0);
+/* bottom bay */
+const bot=grp(-55);part(bot,B(26,14,26),0xff5fd2,0,12,0);part(bot,Y(8,8),0xff5fd2,0,1,0,.5);
+for(const x of[-32,32])part(bot,Y(4,8),0xff5fd2,x,10,28,.5);
+/* power bay */
+const eps=grp(-20);for(const x of[-11,11]){part(eps,Y(9.25,65),0xff9a1f,x,48,0,.45);part(eps,Y(4,3),0xffe14d,x,82,0,.8)}
+for(const y of[22,70])part(eps,B(50,5,26),0x8899aa,0,y,0);part(eps,B(78,2,66),0x1f9d55,0,88,0,.45);
+for(const [x,col] of[[-11,0xffa200],[11,0xffee00]])eps.add(new T3.Mesh(new T3.TubeGeometry(new T3.CatmullRomCurve3([V(x,83,0),V(x*2.6,86,16),V(x*2.4,88,28)]),20,1.2,8),new T3.MeshBasicMaterial({color:col})));
+/* avionics */
+const av=grp(30);part(av,B(80,2,70),0x22c55e,0,112,0,.45);part(av,B(18,3,18),0x111111,0,115,0,.9);part(av,B(9,3,9),0xd0d8e0,-25,115,18,.8);part(av,B(9,3,9),0x333333,25,115,18,.9);part(av,B(14,3,15),0xb0b8c0,25,115,-18,.6);
+/* radio and release */
+const rf=grp(75);part(rf,B(50,5,32),0x2f9bff,0,172,0,.4);part(rf,Y(1.2,62),0xffffff,32,205,0,.9);part(rf,B(23,22,12),0x2f9bff,-30,188,0);
+/* top deck and recovery */
+const top=grp(115);part(top,Y(52,3),0xffd54a,0,218,0,.25);part(top,B(25,6,25),0xd9c58f,-18,223,0,.55);part(top,B(14,2,14),0xe8eef5,-18,227,0,.8);
+part(top,new T3.TorusGeometry(7,1.8,8,24),0xe8eef5,16,228,0,.8);
+const chu=grp(155);part(chu,Y(40,36),0xffd54a,0,250,0,.28);
+/* standoffs */
+const rods=new T3.Group();sc.add(rods);for(let i=0;i<4;i++){const a=PI/4+i*PI/2;part(rods,Y(1.5,222),0xdfe8ee,48*Math.cos(a),110,48*Math.sin(a),.8)}
+/* dimensions */
+const dim=new T3.Group();sc.add(dim);
+line(dim,[V(105,-5,0),V(105,305,0),V(68,-5,0),V(115,-5,0),V(68,305,0),V(115,305,0),V(99,3,0),V(105,-5,0),V(111,3,0),V(105,-5,0),V(99,297,0),V(105,305,0),V(111,297,0),V(105,305,0),
+V(-62,-42,0),V(62,-42,0),V(-62,-12,0),V(-62,-50,0),V(62,-12,0),V(62,-50,0),V(-54,-36,0),V(-62,-42,0),V(-54,-48,0),V(-62,-42,0),V(54,-36,0),V(62,-42,0),V(54,-48,0),V(62,-42,0)],0xffffff);
+const tags=[['GPS PATCH ANTENNA',top,-18,228,0],['RECOVERY EYEBOLT',top,16,235,0],['LoRa 866 MHz TX + ANTENNA',rf,32,222,0],['FLIGHT COMPUTER PCB',av,0,117,0],['BMP390 · IMU · microSD',av,25,117,18],['2S Li-Ion 18650 PACK',eps,11,55,8],['CAMERA APERTURE',bot,0,-2,6],['PRESSURE VENTS',bot,32,10,30],['Ø3 STANDOFF RODS (×4)',rods,-34,140,34],['MAIN PARACHUTE BAY',chu,-38,252,0],['CONTAINER Ø124',shell,-62,160,0]];
+const NS='http://www.w3.org/2000/svg';
+const mk=(t)=>svg.appendChild(document.createElementNS(NS,t));
+const marks=tags.map(t=>{const l=mk('polyline'),d=mk('circle'),x=mk('text');l.setAttribute('fill','none');l.setAttribute('stroke','#7fe4ff');d.setAttribute('r',3);x.textContent=t[0];return{l,d,x}});
+const INFO=['Receives satellite signals for position and time, used to track and recover the payload.','Anchor for the main parachute riser. It carries the opening load, so size and test it.','Sends one telemetry packet each second to the ground station.','Reads the sensors, decides the flight stage, logs data and drives the release servo.','BMP390 gives pressure altitude, the IMU gives motion, and microSD keeps an onboard record.','Two cells in series, 7.2 V and 2,800 mAh, feeding separate 3.3 V and 5 V rails.','Downward-facing camera that records to its own card.','Let outside air reach the pressure sensor so altitude reads correctly.','Four 3 mm carbon rods that tie the decks together and carry loads past the circuit boards.','Holds the packed 640 mm main parachute, designed for about 5 m/s descent.','Outer shell that holds the payload until release at 300 m.'];
+let picked=-1;
+marks.forEach((m,i)=>{m.x.style.cursor='pointer';m.x.onclick=()=>{picked=picked===i?-1:i;
+$('pinfo').textContent=picked<0?'Tap a label for details.':tags[i][0]+': '+INFO[i];
+marks.forEach((q,j)=>{q.x.style.fill=j===picked?'#ffd54a':'';q.l.setAttribute('stroke',j===picked?'#ffd54a':'#7fe4ff')});
+const g=picked<0?null:tags[picked][1];[...groups,rods].forEach(gr=>gr.children.forEach(ms=>{if(!ms.isMesh)return;const u=ms.material.userData;if(u.op===undefined)u.op=ms.material.opacity;ms.material.opacity=gr===g?1:(g?u.op*.5:u.op)}))}});
+const dH=mk('text'),dD=mk('text');dH.textContent='305 mm';dD.textContent='Ø 124 mm';
+const scr=v=>{v.project(c);return[(v.x+1)/2*innerWidth,(1-v.y)/2*innerHeight]};
+let mode=0,want=0,e=0,k=0,dist=1;const from=V(-900,500,1100),hero=V(330,190,600),look=V(0,140,0);
+const exr=$('exr');
+function setMode(m){mode=m;want=m===1?1:0;exr.value=want;document.querySelectorAll('[data-m]').forEach(b=>b.classList.toggle('on',+b.dataset.m===m))}
+document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>setMode(+b.dataset.m));
+exr.oninput=()=>{want=+exr.value;if(want>0&&mode!==1){const v=want;setMode(1);want=v;exr.value=v}};
+const fit=x=>(1+x*.75)*Math.max(1,1.25/c.aspect);
+$('bpb').onclick=()=>{BP.on=!BP.on;$('bpb').textContent=BP.on?'▶ Simulation':'Show Blueprint';if(!BP.on)$('re').click();
+document.querySelectorAll('.bp').forEach(x=>x.style.display=BP.on?'block':'none');$('bar').style.display=BP.on?'none':'flex';
+if(BP.on){setMode(0);e=0;k=0;dist=fit(0);host.style.visibility='visible';c.position.copy(from);o.target.copy(look)}else{want=0}};
+/* fine hardware detail */
+const S=0xd0d8e0,K=0x333333;
+for(const [g,y] of[[eps,90],[av,114]]){
+for(const x of[-34,34])for(const z of[-29,29])part(g,new T3.TorusGeometry(3,.8,6,16),S,x,y,z,.9).rotation.x=PI/2;
+for(let i=0;i<10;i++){part(g,B(2,6,2),S,-27+i*6,y+3,-32,.9);part(g,B(4,2,2.5),K,-27+i*6,y+1,24,.9)}
+for(let i=0;i<5;i++)part(g,Y(2.5,6),S,30,y+3,-20+i*9,.9);part(g,B(10,6,8),0xdfe8ee,-36,y+3,0,.9)}
+for(const [g,y] of[[bot,26],[eps,16],[eps,86],[av,110],[rf,168],[top,216]])for(let i=0;i<4;i++){const a=PI/4+i*PI/2;part(g,new T3.CylinderGeometry(3.4,3.4,3,6),S,48*Math.cos(a),y,48*Math.sin(a),.9)}
+part(bot,Y(54,2),0xffd54a,0,23,0,.25);part(bot,new T3.TorusGeometry(8,1.4,8,32),S,0,-3,0,.9).rotation.x=PI/2;part(bot,Y(4.5,2),0x111111,0,-4,0,.95);
+for(const x of[-11,11]){part(eps,Y(9.6,4),S,x,17,0,.9);part(eps,Y(9.6,4),S,x,79,0,.9)}
+part(rf,Y(3,8),S,32,172,0,.95);part(rf,B(20,3,16),S,-6,176,0,.9);part(rf,B(16,2,4),0xdfe8ee,-30,201,0,.9);part(rf,Y(1.5,26),S,-48,190,0,.95).rotation.z=PI/2;
+const sh=[];for(let i=0;i<8;i++){const a=i*PI/4;sh.push(V(40*Math.cos(a),268,40*Math.sin(a)),V(0,292,0))}line(chu,sh,0xffffff);
+/* centreline and centre of mass */
+const cl=[];for(let y=-75;y<340;y+=22)cl.push(V(0,y,0),V(0,y+14,0),V(0,y+17,0),V(0,y+19,0));line(dim,cl,0xffd54a);
+const cm=[];for(let i=0;i<32;i++){const a=i*PI/16,b=a+PI/16;cm.push(V(9*Math.cos(a),94+9*Math.sin(a),62),V(9*Math.cos(b),94+9*Math.sin(b),62))}cm.push(V(-14,94,62),V(14,94,62),V(0,80,62),V(0,108,62));line(dim,cm,0xffd54a);
+const cmT=mk('text');cmT.textContent='CM z ≈ 94 (PDR est.)';cmT.style.fill='#ffd54a';
+marks.forEach((m,i)=>m.x.textContent=(i+1)+' · '+tags[i][0]);
+const bom=$('bom');$('bomb').onclick=()=>{const on=bom.style.display!=='block';bom.style.display=on?'block':'none';$('bomb').classList.toggle('on',on)};
+$('bpb').addEventListener('click',()=>{bom.style.display='none';$('bomb').classList.remove('on')});
+sc.add(new T3.HemisphereLight(0xffffff,0x334455,1));const dl=new T3.DirectionalLight(0xffffff,.8);dl.position.set(200,400,300);sc.add(dl);
+const board=(base,trace)=>tex(256,g=>{box(g,base,0,0,256,256);for(let i=0;i<26;i++){const x=rnd()*230,y=rnd()*230;box(g,trace,x,y,20+rnd()*60,3);box(g,trace,x,y,3,20+rnd()*40);box(g,'#e8c558',x-3,y-3,9,9)}for(let i=0;i<30;i++)box(g,i%2?'#111':'#b9a27a',rnd()*240,rnd()*240,14,8)});
+const printed=(bg,fg,txt)=>tex(256,g=>{box(g,bg,0,0,256,256);box(g,fg,0,14,256,10);box(g,fg,0,232,256,10);g.fillStyle=fg;g.font='bold 30px monospace';g.fillText(txt,20,138)});
+const bands=(a,b)=>tex(256,g=>{for(let i=0;i<8;i++)box(g,i%2?a:b,i*32,0,32,256)});
+const mat=(map,metalness=.15,roughness=.6)=>std({map,metalness,roughness,transparent:true,opacity:.95});
+const pcbM=mat(board('#136b39','#3fae6a')),chipM=mat(printed('#17181b','#c9ced3','MCU'),.3,.4),steel=mat(tex(128,g=>{box(g,'#aeb6bf',0,0,128,128);for(let y=0;y<128;y+=3)box(g,'#d7dde3',0,y,128,1)}),.6,.35),dark=mat(printed('#1b1d22','#555b66',''),.3,.5),cf=mat(carbon.map,.3,.5);
+const pick=m=>{const h=m.material.color.getHex(),H=m.geometry.parameters.height;
+if(h===0x22c55e||h===0x1f9d55)return pcbM;if(h===0x111111)return chipM;
+if(h===0xff9a1f)return mat(printed('#0f7f86','#ffffff','18650'),.3,.4);
+if(h===0x2f9bff)return mat(board('#12458f','#3f82d0'));
+if(h===0xffd54a)return H===36?mat(bands('#ff7a1a','#f4f4f4'),0,.9):cf;
+if(h===0xffc14d)return mat(bands('#d8262f','#f4f4f4'),0,.9);
+if(h===0xd9c58f)return mat(printed('#d9c58f','#8a6d2f','GPS'),.1,.7);
+if(h===0xdfe8ee||h===0xff8c1a)return cf;if(h===0xff5fd2||h===0x333333)return dark;return steel};
+const skins=[];[...groups,rods].forEach(g=>{if(g===shell||g===lid||g===cap)return;g.children.forEach(m=>{if(m.isMesh&&m.geometry.type!=='TubeGeometry')skins.push([m,m.material,pick(m).clone()])})});
+let real=true;
+function style(){skins.forEach(([m,x,t])=>m.material=real?t:x);$('rx').classList.toggle('on',real);picked=-1;$('pinfo').textContent='Tap a label for details.';
+marks.forEach(q=>{q.x.style.fill='';q.l.setAttribute('stroke','#7fe4ff')});[...groups,rods].forEach(g=>g.children.forEach(m=>{if(m.isMesh&&m.material.userData.op!==undefined)m.material.opacity=m.material.userData.op}))}
+$('rx').onclick=()=>{real=!real;style()};style();
+/* workflow */
+const N={bat:[eps,0,50,12],pwr:[eps,0,89,30],mcu:[av,0,117,8],sen:[av,25,117,18],sd:[av,25,117,-18],gps:[top,-18,228,0],rad:[rf,0,175,14],ant:[rf,32,236,0],srv:[rf,-30,190,8],cam:[bot,0,12,14],gnd:[rf,190,270,0]};
+const STEPS=[['1. Power','The 2S battery feeds the power board, which supplies the regulated rails to the flight computer.',[['bat','pwr'],['pwr','mcu']]],
+['2. Sense','The flight computer reads the sensors and gets position and time from GPS.',[['sen','mcu'],['gps','mcu']]],
+['3. Decide and log','It works out the flight stage and saves each record to onboard storage.',[['mcu','sd']]],
+['4. Transmit','Each second a packet goes to the LoRa radio, out through the antenna, to the ground station.',[['mcu','rad'],['rad','ant'],['ant','gnd']]],
+['5. Release','At 300 m the flight computer drives the servo to free the payload.',[['mcu','srv']]],
+['6. Record video','The power board supplies the camera, which records to its own card.',[['pwr','cam']]]];
+const links=[0,1,2].map(()=>{const l=new T3.Line(new T3.BufferGeometry().setFromPoints([V(0,0,0),V(0,0,0)]),new T3.LineBasicMaterial({color:0xffd54a,depthTest:false,transparent:true}));const d=new T3.Mesh(new T3.SphereGeometry(5,16,12),new T3.MeshBasicMaterial({color:0xffffff,depthTest:false,transparent:true}));l.renderOrder=d.renderOrder=9;l.frustumCulled=false;l.visible=d.visible=false;sc.add(l,d);return{l,d}});
+const gl=mk('text');gl.textContent='GROUND STATION';gl.style.display='none';
+let flow=false,ft=0,fs=-1;
+const at=k=>{const n=N[k];return n[0].localToWorld(V(n[1],n[2],n[3]))};
+function setFlow(on){flow=on;ft=0;fs=-1;$('wfb').classList.toggle('on',on);$('wfb').textContent=on?'Stop Workflow':'Show Workflow';
+if(on)setMode(1);else{links.forEach(q=>q.l.visible=q.d.visible=false);gl.style.display='none';$('pinfo').textContent='Tap a label for details.'}}
+$('wfb').onclick=()=>setFlow(!flow);$('bpb').addEventListener('click',()=>{if(flow)setFlow(false)});
+function wf(dt){if(!flow)return;ft+=dt;const i=Math.floor(ft/4)%STEPS.length,st=STEPS[i];
+if(i!==fs){fs=i;$('pinfo').textContent=st[0]+' ('+(i+1)+'/'+STEPS.length+'): '+st[1]}
+gl.style.display='none';links.forEach((q,j)=>{const seg=st[2][j];q.l.visible=q.d.visible=!!seg;if(!seg)return;const a=at(seg[0]),b=at(seg[1]);
+const p=q.l.geometry.attributes.position;p.setXYZ(0,a.x,a.y,a.z);p.setXYZ(1,b.x,b.y,b.z);p.needsUpdate=true;q.d.position.lerpVectors(a,b,(ft*.8)%1);
+if(seg[1]==='gnd'){const g=scr(b);gl.setAttribute('x',Math.min(g[0],innerWidth-110));gl.setAttribute('y',g[1]-10);gl.style.display=''}})}
+const clk=new T3.Clock();
+(function loop(){requestAnimationFrame(loop);const dt=Math.min(clk.getDelta(),.1);
+BP.fade=clamp(BP.fade+(BP.on?dt:-dt)/1.1,0,1);host.style.opacity=BP.fade;svg.style.opacity=BP.on?clamp(BP.fade*3-2,0,1):0;
+host.style.pointerEvents=BP.on?'auto':'none';marks.forEach(m=>m.x.style.pointerEvents=BP.on?'auto':'none');if(!BP.fade){host.style.visibility='hidden';return}
+e+=(want-e)*Math.min(1,dt*5);
+groups.forEach(g=>g.position.y=g.userData.off*e);shell.position.x=-190*e;
+rods.scale.y=1+e*.75;rods.position.y=-55*e;
+clip.constant=mode===2?0:1e4;dim.visible=e<.05&&BP.on;
+const goal=hero.clone().multiplyScalar(fit(e)).add(V(0,140+e*55,0));
+if(BP.on&&k<1){k=Math.min(1,k+dt/1.3);const s=k*k*(3-2*k);c.position.lerpVectors(from,goal,s);o.target.set(0,140+e*55,0);dist=fit(e);o.enabled=false}
+else if(!BP.on){o.enabled=false;c.position.lerp(from,dt*1.5)}
+else{o.enabled=true;const n=fit(e);c.position.sub(o.target).multiplyScalar(n/dist);o.target.y=140+e*55;c.position.add(o.target);dist=n}
+o.update();if(!o.enabled)c.lookAt(o.target);sc.updateMatrixWorld();c.updateMatrixWorld();
+wf(dt);const q=scr(V(14,94,62));cmT.setAttribute('x',q[0]+6);cmT.setAttribute('y',q[1]+14);cmT.style.display=dim.visible?'':'none';r.render(sc,c);
+const mid=scr(V(0,140+e*55,0))[0],off=Math.min(280,innerWidth*.3),sides=[[],[]];
+tags.forEach((t,i)=>{const p=scr(t[1].localToWorld(V(t[2],t[3],t[4])));sides[p[0]<mid?0:1].push({i,p})});
+sides.forEach((list,side)=>{let last=40;list.sort((a,b)=>a.p[1]-b.p[1]).forEach(({i,p})=>{const y=Math.max(p[1],last+22);last=y;
+const x=side?Math.min(innerWidth-8,mid+off):Math.max(8,mid-off),m=marks[i],w=m.x.getComputedTextLength(),tx=side?Math.min(x,innerWidth-w-8):x,ex=side?tx-6:tx+w+6;
+m.x.setAttribute('x',tx);m.x.setAttribute('y',y+4);m.d.setAttribute('cx',p[0]);m.d.setAttribute('cy',p[1]);m.l.setAttribute('points',`${p} ${ex+(side?-20:20)},${y} ${ex},${y}`)})});
+[[dH,V(109,200,0)],[dD,V(-24,-58,0)]].forEach(([t,v])=>{const p=scr(v);t.setAttribute('x',p[0]);t.setAttribute('y',p[1]);t.style.display=dim.visible?'':'none'});
+})();
+/* open on the blueprint */
+$('bpb').click();BP.fade=1;
+})();
+</script>
+</body>
+</html>
